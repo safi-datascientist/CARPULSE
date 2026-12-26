@@ -1,4 +1,4 @@
- <div align="center">
+<div align="center">
 
 # 🚗 CarPulse
 
@@ -14,7 +14,7 @@ An end-to-end automotive platform that combines Machine Learning-based price pre
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Scikit-learn](https://img.shields.io/badge/Scikit--learn-F7931E?logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
 
-[**Live Application**](https://carpulse-lnyzqr36t-acme-4a68.vercel.app/) · [Features](#-features) · [Architecture](#️-system-architecture) · [Tech Stack](#-tech-stack) · [ML Components](#-machine-learning-components) · [Quick Start](#-quick-start) · [API Reference](#-api-reference) · [Roadmap](#-roadmap)
+[**Live Application**](https://carpulse-lnyzqr36t-acme-4a68.vercel.app/) · [Features](#-features) · [Architecture](#️-system-architecture) · [Tech Stack](#-tech-stack) · [ML Components](#-machine-learning-components) · [Quick Start](#-quick-start) · [API Reference](#-api-reference) · [Claude MCP](#-connect-carpulse-to-claude-mcp) · [Roadmap](#-roadmap)
 
 </div>
 
@@ -237,6 +237,187 @@ If enabled on the deployed backend, visit:
 [**FastAPI Swagger Documentation**](https://cars-8f427072.fastapicloud.dev/docs)
 
 Use the interactive documentation to inspect available endpoints, request parameters, and response schemas.
+
+---
+
+## <img src="https://cdn.simpleicons.org/modelcontextprotocol/888888" width="24" alt="MCP logo"> Connect CarPulse to Claude (MCP)
+
+CarPulse includes an MCP server (`servers.py`, built with [FastMCP](https://gofastmcp.com)), so you can use it from a Claude chat.
+
+| **Method** | **Where the server runs** | **Best for** |
+|---|---|---|
+| [A. Local](#a-local-server) | Your computer | Development and personal use |
+| [B. Custom connector](#b-custom-connector-remote) | A public HTTPS host | Web, desktop, and mobile |
+| [C. Proxy](#c-proxy-method) | Public HTTPS host, bridged through your computer | Apps set up with local commands |
+
+### Get Claude
+
+[![Claude Web](https://img.shields.io/badge/Claude-Web-D97757?logo=claude&logoColor=white)](https://claude.ai)
+[![Claude for macOS](https://img.shields.io/badge/Claude-macOS-000000?logo=apple&logoColor=white)](https://claude.ai/api/desktop/darwin/universal/dmg/latest/redirect)
+[![Claude for Windows](https://img.shields.io/badge/Claude-Windows-0078D4)](https://claude.ai/api/desktop/win32/x64/setup/latest/redirect) <img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/windows11/windows11-original.svg" width="20" alt="Windows logo">
+[![Claude for iOS](https://img.shields.io/badge/Claude-iOS-000000?logo=apple&logoColor=white)](https://apps.apple.com/app/id6473753684)
+[![Claude for Android](https://img.shields.io/badge/Claude-Android-3DDC84?logo=android&logoColor=white)](https://claude.ai/mobile)
+[![Claude in Chrome](https://img.shields.io/badge/Claude-Chrome-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn)
+[![Claude Code](https://img.shields.io/badge/Claude-Code-D97757?logo=anthropic&logoColor=white)](https://code.claude.com/docs/en/overview)
+
+### Available tools
+
+| **Tool** | **What it does** |
+|---|---|
+| `home` | Shows API information |
+| `health_health_get` | Checks backend health and model version |
+| `predict_predict_post` | Predicts a car price (see [Troubleshooting](#troubleshooting)) |
+| `recommend_recommend_get` | Recommends best-value cars for a budget |
+| `similar_similar` | Finds cars similar to a listing |
+| `get_car_poster_image` | Fetches a car poster by make, model, and year |
+
+### Set up the server
+
+Needed for methods A and B. Install [Git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/) first.
+
+```bash
+git clone https://github.com/safi-datascientist/CARPULSE.git
+cd CARPULSE
+uv venv --python 3.12
+uv pip install -r requirements.txt
+```
+
+Create a `.env` file in the project folder. The poster tool needs this key:
+
+```env
+CARIMAGES_API_KEY=your_key_here
+```
+
+Never commit `.env` to Git.
+
+### A. Local server
+
+#### Claude Desktop
+
+1. Open **Settings → Developer → Edit Config**.
+2. Add this to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "carpulse": {
+      "command": "uv",
+      "args": ["--directory", "/ABSOLUTE/PATH/TO/CARPULSE", "run", "--no-project", "python", "servers.py"]
+    }
+  }
+}
+```
+
+3. Replace `/ABSOLUTE/PATH/TO/CARPULSE` with your folder path. On Windows, write it like `C:\\Users\\you\\CARPULSE`.
+4. Quit Claude Desktop completely and open it again.
+5. Click **+ → Connectors** in the chat box and check that `carpulse` is listed.
+
+| **OS** | **Config file** |
+|---|---|
+| macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
+
+Keep `--directory`: the server loads its model files from the project folder.
+
+#### Claude Code
+
+```bash
+claude mcp add carpulse -- uv --directory /ABSOLUTE/PATH/TO/CARPULSE run --no-project python servers.py
+claude mcp list
+```
+
+### B. Custom connector (remote)
+
+A connector needs a public HTTPS MCP URL. The REST API at `cars-8f427072.fastapicloud.dev` runs `app.py`, which does not serve MCP, so host the MCP server separately.
+
+**1. Create `mcp_http.py`** in the project folder:
+
+```python
+from servers import mcp
+
+app = mcp.http_app()
+```
+
+**2. Test it on your computer:**
+
+```bash
+uv run --no-project uvicorn mcp_http:app --port 8000
+```
+
+The MCP endpoint is `http://localhost:8000/mcp`.
+
+**3. Deploy it** to a Python host with HTTPS. Set `CARIMAGES_API_KEY` there and use this start command:
+
+```bash
+uvicorn mcp_http:app --host 0.0.0.0 --port $PORT
+```
+
+**4. Add it to Claude:**
+
+1. Open [**Customize → Connectors**](https://claude.ai/customize/connectors).
+2. Click **Add custom connector**.
+3. Enter the name `CarPulse` and the URL `https://YOUR-MCP-HOST/mcp`.
+4. Click **Add**, then turn it on in a chat from **+ → Connectors**.
+
+The Free plan allows one custom connector. On Team and Enterprise plans, an Owner adds it in organization settings. See [Anthropic's connector guide](https://claude.com/docs/connectors/custom/add-unlisted).
+
+For Claude Code:
+
+```bash
+claude mcp add --transport http carpulse https://YOUR-MCP-HOST/mcp
+```
+
+> ⚠️ This setup has no authentication. Anyone with the URL can call the tools and use your image API quota. Add authentication before sharing it.
+
+### C. Proxy method
+
+A proxy runs on your computer and forwards requests to the remote server. Claude Desktop sees it as a local server. You need method B's URL first.
+
+#### Option 1: ready-made bridge (no code)
+
+```json
+{
+  "mcpServers": {
+    "carpulse-proxy": {
+      "command": "uvx",
+      "args": ["fastmcp-remote", "https://YOUR-MCP-HOST/mcp"]
+    }
+  }
+}
+```
+
+#### Option 2: your own FastMCP proxy
+
+Create `proxy.py` in the project folder:
+
+```python
+from fastmcp.server import create_proxy
+
+proxy = create_proxy("https://YOUR-MCP-HOST/mcp", name="CarPulse Proxy")
+
+if __name__ == "__main__":
+    proxy.run()
+```
+
+Then use the method A config, with `proxy.py` in place of `servers.py`.
+
+### Try it
+
+- "Check the CarPulse backend health."
+- "Recommend petrol sedans in Punjab under PKR 3,000,000."
+- "Show me a poster of a 2020 Toyota Corolla."
+
+### Troubleshooting
+
+| **Problem** | **Fix** |
+|---|---|
+| `FileNotFoundError: car_price_model.pkl` | Start the server from the project folder (`--directory`). |
+| `uv` not found by Claude Desktop | Use the full path from `which uv` (macOS) or `where uv` (Windows). |
+| Server not listed | Check the JSON syntax, then restart Claude Desktop. |
+| Price prediction tool missing or rejected | The input name `Body Type` contains a space, which Claude does not accept. Rename it in the schema (below). |
+| Poster shows a watermark or fails | Check your CarImages API key and plan. |
+
+To fix the prediction tool, change `Body_Type` in `schemas/user_input.py`: replace `alias="Body Type"` with `validation_alias=AliasChoices("Body_Type", "Body Type")`, and import `AliasChoices` from `pydantic`. Both spellings are then accepted.
 
 ---
 
