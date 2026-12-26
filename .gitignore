@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.ipynb
+
+PakWheels Dataset.csv
+recommender (1).pkl
+.env
+*.lnk
+.venv/
